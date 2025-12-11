@@ -1,6 +1,6 @@
 import subprocess
 import asyncio
-from typing import List
+from typing import List, Optional
 from services.interfaces.i_download_service import IDownloadService, DownloadResult
 from services.interfaces.i_permission_service import IPermissionService
 from services.interfaces.i_storage_service import IStorageService
@@ -20,7 +20,8 @@ class DownloadService(IDownloadService):
     async def download_media(
         self,
         url: str,
-        download_type: DownloadType
+        download_type: DownloadType,
+        format: str = None
     ) -> DownloadResult:
         """Descarga el media desde la URL"""
         try:
@@ -46,7 +47,8 @@ class DownloadService(IDownloadService):
             result = await self._execute_download(
                 url=url,
                 download_type=download_type,
-                output_path=directory
+                output_path=directory,
+                format=format
             )
             
             return result
@@ -60,7 +62,8 @@ class DownloadService(IDownloadService):
         self,
         url: str,
         download_type: DownloadType,
-        output_path: str
+        output_path: str,
+        format: str = None
     ) -> DownloadResult:
         """Ejecuta yt-dlp para descargar el media"""
         try:
@@ -72,12 +75,14 @@ class DownloadService(IDownloadService):
                 url=url,
                 format_option=format_option,
                 output_path=output_path,
-                is_audio=is_audio
+                is_audio=is_audio,
+                format=format
             )
             
-            # Ejecutar yt-dlp en un proceso asíncrono
+            # Ejecutar yt-dlp como módulo de Python (más confiable en Windows)
+            import sys
             process = await asyncio.create_subprocess_exec(
-                'yt-dlp',
+                sys.executable, '-m', 'yt_dlp',
                 *arguments,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
@@ -86,22 +91,52 @@ class DownloadService(IDownloadService):
             stdout, stderr = await process.communicate()
             
             if process.returncode != 0:
-                error_message = stderr.decode() if stderr else \
-                    f'Código de salida: {process.returncode}'
+                error_output = stderr.decode('utf-8', errors='ignore') if stderr else ''
+                stdout_output = stdout.decode('utf-8', errors='ignore') if stdout else ''
+                
+                # Verificar si el error es por falta de ffmpeg
+                if 'ffmpeg' in error_output.lower() or 'ffprobe' in error_output.lower():
+                    import shutil
+                    if shutil.which('ffmpeg') is None:
+                        return DownloadResult(
+                            success=False,
+                            message='ffmpeg no está instalado. Para convertir a MP3, instala ffmpeg:\n\n'
+                                   'Opción 1 (recomendada): Usa winget:\n'
+                                   '  winget install ffmpeg\n\n'
+                                   'Opción 2: Descarga desde https://ffmpeg.org/download.html\n\n'
+                                   'O descarga el audio en formato M4A (no requiere ffmpeg)'
+                        )
+                
+                # Intentar extraer el mensaje de error más relevante
+                if error_output:
+                    # Buscar líneas de error comunes
+                    error_lines = error_output.split('\n')
+                    error_message = next((line for line in error_lines if 'ERROR' in line or 'error' in line.lower()), error_output[:200])
+                else:
+                    error_message = f'Código de salida: {process.returncode}'
+                
                 return DownloadResult(
                     success=False,
                     message=f'Error al descargar: {error_message}'
                 )
             
+            # Intentar obtener el nombre del archivo desde la salida
+            stdout_output = stdout.decode('utf-8', errors='ignore') if stdout else ''
+            downloaded_file = self._extract_downloaded_filename(stdout_output, output_path)
+            
+            success_message = 'Descarga completada exitosamente'
+            if downloaded_file:
+                success_message = f'Descarga completada: {downloaded_file}'
+            
             return DownloadResult(
                 success=True,
-                message='Descarga completada exitosamente',
-                file_path=output_path
+                message=success_message,
+                file_path=downloaded_file if downloaded_file else output_path
             )
-        except FileNotFoundError:
+        except FileNotFoundError as e:
             return DownloadResult(
                 success=False,
-                message='yt-dlp no está instalado. Por favor, instálalo primero.'
+                message=f'yt-dlp no se encontró. Error: {str(e)}. Asegúrate de que esté instalado con: pip install yt-dlp'
             )
         except Exception as e:
             return DownloadResult(
@@ -114,23 +149,84 @@ class DownloadService(IDownloadService):
         url: str,
         format_option: str,
         output_path: str,
-        is_audio: bool
+        is_audio: bool,
+        format: str = None
     ) -> List[str]:
         """Construye los argumentos para yt-dlp"""
+        import os
+        import shutil
+        
+        # Verificar si ffmpeg está disponible
+        ffmpeg_available = shutil.which('ffmpeg') is not None
+        
+        # Asegurar que el path use el separador correcto para Windows
+        output_template = os.path.join(output_path, '%(title)s.%(ext)s')
+        # Reemplazar backslashes con forward slashes para yt-dlp
+        output_template = output_template.replace('\\', '/')
+        
         arguments = [
             url,
             '-f',
             format_option,
             '-o',
-            f'{output_path}/%(title)s.%(ext)s'
+            output_template,
+            '--no-warnings',  # Reducir ruido en la salida
+            '--no-playlist',  # No descargar playlists, solo el video/canción específico
+            '--playlist-end', '1',  # Si es una playlist, solo descargar el primer elemento
         ]
         
         if is_audio:
-            arguments.extend([
-                '--extract-audio',
-                '--audio-format',
-                AppConstants.AUDIO_FORMAT
-            ])
+            if ffmpeg_available:
+                # Si ffmpeg está disponible, extraer audio y convertir a MP3
+                arguments.extend([
+                    '--extract-audio',
+                    '--audio-format',
+                    AppConstants.AUDIO_FORMAT,
+                    '--audio-quality',
+                    '0'  # Mejor calidad
+                ])
+            else:
+                # Si no hay ffmpeg, descargar directamente en formato de audio disponible (m4a, opus, etc.)
+                # Usar formato de audio que no requiera conversión
+                # Cambiar el formato a bestaudio sin conversión
+                arguments[arguments.index('-f') + 1] = 'bestaudio[ext=m4a]/bestaudio/best'
+                # Cambiar la extensión en el template para que sea .m4a
+                output_template_m4a = output_template.replace('.%(ext)s', '.m4a')
+                # Actualizar el argumento -o
+                arguments[arguments.index('-o') + 1] = output_template_m4a
         
         return arguments
+    
+    def _extract_downloaded_filename(self, stdout_output: str, output_path: str) -> Optional[str]:
+        """Extrae el nombre del archivo descargado de la salida de yt-dlp"""
+        try:
+            import os
+            import re
+            
+            # Buscar patrones comunes en la salida de yt-dlp
+            # yt-dlp suele mostrar: "[download] Destination: filename.ext"
+            patterns = [
+                r'\[download\]\s+Destination:\s+(.+)',
+                r'\[download\]\s+(.+)\s+has already been downloaded',
+                r'\[ExtractAudio\]\s+Destination:\s+(.+)',
+            ]
+            
+            for pattern in patterns:
+                match = re.search(pattern, stdout_output)
+                if match:
+                    file_path = match.group(1).strip()
+                    if os.path.exists(file_path):
+                        return file_path
+            
+            # Si no encontramos en la salida, buscar el archivo más reciente en el directorio
+            if os.path.exists(output_path):
+                files = [f for f in os.listdir(output_path) if os.path.isfile(os.path.join(output_path, f))]
+                if files:
+                    # Ordenar por fecha de modificación (más reciente primero)
+                    files.sort(key=lambda f: os.path.getmtime(os.path.join(output_path, f)), reverse=True)
+                    return os.path.join(output_path, files[0])
+            
+            return None
+        except Exception:
+            return None
 

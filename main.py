@@ -1,5 +1,3 @@
-import asyncio
-from kivymd.app import MDApp
 from views.download_view import DownloadView
 from controllers.download_controller import DownloadController
 from services.download_service import DownloadService
@@ -7,30 +5,21 @@ from services.permission_service import PermissionService
 from services.storage_service import StorageService
 
 
-class CromaBoneApp(MDApp):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        # Inyección de dependencias (DIP)
-        self.permission_service = PermissionService()
-        self.storage_service = StorageService()
-        self.download_service = DownloadService(
-            permission_service=self.permission_service,
-            storage_service=self.storage_service
-        )
-        self.download_controller = DownloadController(
-            download_service=self.download_service
-        )
-    
-    def build(self):
-        self.theme_cls.theme_style = "Light"
-        self.theme_cls.primary_palette = "Purple"
-        
-        # Crear y retornar la vista principal
-        return DownloadView(controller=self.download_controller)
-
-
 def main():
-    app = CromaBoneApp()
+    # Inyección de dependencias (DIP) - Principio de Inversión de Dependencias
+    permission_service = PermissionService()
+    storage_service = StorageService()
+    download_service = DownloadService(
+        permission_service=permission_service,
+        storage_service=storage_service
+    )
+    download_controller = DownloadController(
+        download_service=download_service
+    )
+    
+    # Crear y ejecutar la vista principal
+    # La vista mostrará primero el splash y luego la interfaz automáticamente
+    app = DownloadView(controller=download_controller)
     app.run()
 
 
