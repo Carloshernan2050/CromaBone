@@ -16,7 +16,8 @@ class IDownloadService(ABC):
     async def download_media(
         self,
         url: str,
-        download_type: DownloadType
+        download_type: DownloadType,
+        format: str = None
     ) -> DownloadResult:
         pass
 

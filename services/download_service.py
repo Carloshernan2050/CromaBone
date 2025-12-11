@@ -176,24 +176,36 @@ class DownloadService(IDownloadService):
         ]
         
         if is_audio:
-            if ffmpeg_available:
-                # Si ffmpeg está disponible, extraer audio y convertir a MP3
+            # Usar el formato seleccionado por el usuario, o mp3 por defecto
+            audio_format = format.lower() if format else AppConstants.AUDIO_FORMAT
+            
+            if audio_format in ['mp3', 'wav', 'flac'] and ffmpeg_available:
+                # Formatos que requieren conversión con ffmpeg
                 arguments.extend([
                     '--extract-audio',
                     '--audio-format',
-                    AppConstants.AUDIO_FORMAT,
+                    audio_format,
                     '--audio-quality',
                     '0'  # Mejor calidad
                 ])
-            else:
-                # Si no hay ffmpeg, descargar directamente en formato de audio disponible (m4a, opus, etc.)
-                # Usar formato de audio que no requiera conversión
-                # Cambiar el formato a bestaudio sin conversión
+            elif audio_format in ['mp3', 'wav', 'flac'] and not ffmpeg_available:
+                # Si no hay ffmpeg pero se solicita un formato que lo requiere, usar m4a como fallback
                 arguments[arguments.index('-f') + 1] = 'bestaudio[ext=m4a]/bestaudio/best'
-                # Cambiar la extensión en el template para que sea .m4a
                 output_template_m4a = output_template.replace('.%(ext)s', '.m4a')
-                # Actualizar el argumento -o
                 arguments[arguments.index('-o') + 1] = output_template_m4a
+            else:
+                # Formatos que no requieren conversión (m4a, opus)
+                arguments[arguments.index('-f') + 1] = f'bestaudio[ext={audio_format}]/bestaudio/best'
+                output_template_format = output_template.replace('.%(ext)s', f'.{audio_format}')
+                arguments[arguments.index('-o') + 1] = output_template_format
+        else:
+            # Video: usar el formato seleccionado
+            video_format = format.lower() if format else AppConstants.VIDEO_FORMAT
+            if video_format != 'mp4':
+                # Para formatos específicos, ajustar el selector de formato
+                arguments[arguments.index('-f') + 1] = f'best[ext={video_format}]/best'
+                output_template_format = output_template.replace('.%(ext)s', f'.{video_format}')
+                arguments[arguments.index('-o') + 1] = output_template_format
         
         return arguments
     

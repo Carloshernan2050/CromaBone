@@ -1,20 +1,20 @@
 # CromaBone
 
-Aplicación multiplataforma para descargar música y video desde URLs, desarrollada en Python con KivyMD, siguiendo arquitectura MVC y principios SOLID.
+Aplicación multiplataforma para descargar música y video desde URLs, desarrollada en Python con CustomTkinter, siguiendo arquitectura MVC y principios SOLID.
 
 ## Características
 
 - ✅ Descarga de audio en formato MP3
 - ✅ Descarga de video en formato MP4
-- ✅ Interfaz moderna con Material Design
+- ✅ Interfaz moderna con CustomTkinter (diseño moderno y elegante)
 - ✅ Arquitectura MVC
 - ✅ Principios SOLID aplicados
-- ✅ Multiplataforma (Windows, Linux, macOS, Android)
+- ✅ Multiplataforma (Windows, Linux, macOS)
 
 ## Requisitos
 
-- Python 3.8 o superior
-- yt-dlp instalado en el sistema
+- Python 3.8 o superior (probado con Python 3.14)
+- yt-dlp (se instala automáticamente con las dependencias)
 
 ## Instalación
 
@@ -25,14 +25,10 @@ Aplicación multiplataforma para descargar música y video desde URLs, desarroll
 pip install -r requirements.txt
 ```
 
-3. Instalar yt-dlp:
-```bash
-# Windows/Linux/macOS
-pip install yt-dlp
-
-# O desde el sitio oficial
-# https://github.com/yt-dlp/yt-dlp
-```
+Las dependencias incluyen:
+- CustomTkinter (interfaz gráfica moderna)
+- yt-dlp (descarga de contenido)
+- plyer (acceso a funciones del sistema)
 
 ## Uso
 
@@ -74,8 +70,8 @@ cromabone/
 ## Notas
 
 - Los archivos se guardan en la carpeta de Descargas del sistema
-- En Android se requieren permisos de almacenamiento
-- yt-dlp debe estar instalado y accesible desde la línea de comandos
+- yt-dlp se instala automáticamente como dependencia
+- Compatible con Python 3.14 y versiones anteriores
 
 ## Licencia
 

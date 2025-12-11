@@ -32,38 +32,39 @@ class DownloadController:
             return False
         return True
     
-    async def download_audio(self):
+    async def download_audio(self, format: str = "mp3"):
         """Inicia la descarga de audio"""
         if not self.validate_url():
             return
         
         self._update_status(
             DownloadStatus.DOWNLOADING,
-            'Descargando audio...',
+            f'Descargando audio en formato {format.upper()}...',
             download_type=DownloadType.AUDIO
         )
         
-        await self._perform_download(DownloadType.AUDIO)
+        await self._perform_download(DownloadType.AUDIO, format)
     
-    async def download_video(self):
+    async def download_video(self, format: str = "mp4"):
         """Inicia la descarga de video"""
         if not self.validate_url():
             return
         
         self._update_status(
             DownloadStatus.DOWNLOADING,
-            'Descargando video...',
+            f'Descargando video en formato {format.upper()}...',
             download_type=DownloadType.VIDEO
         )
         
-        await self._perform_download(DownloadType.VIDEO)
+        await self._perform_download(DownloadType.VIDEO, format)
     
-    async def _perform_download(self, download_type: DownloadType):
+    async def _perform_download(self, download_type: DownloadType, format: str = None):
         """Ejecuta la descarga"""
         try:
             result = await self._download_service.download_media(
                 url=self._model.url,
-                download_type=download_type
+                download_type=download_type,
+                format=format
             )
             
             if result.success:
