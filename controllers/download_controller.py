@@ -2,12 +2,18 @@ from typing import Callable, Optional
 from models.download_model import DownloadModel, DownloadStatus
 from models.download_type import DownloadType
 from services.interfaces.i_download_service import IDownloadService
+from services.interfaces.i_database_service import IDatabaseService
 from utils.url_validator import UrlValidator
 
 
 class DownloadController:
-    def __init__(self, download_service: IDownloadService):
+    def __init__(
+        self, 
+        download_service: IDownloadService,
+        database_service: Optional[IDatabaseService] = None
+    ):
         self._download_service = download_service
+        self._database_service = database_service
         self._model = DownloadModel()
         self._on_model_changed: Optional[Callable[[DownloadModel], None]] = None
     
@@ -73,6 +79,18 @@ class DownloadController:
                     result.message,
                     file_path=result.file_path
                 )
+                
+                # Guardar en historial si tenemos database_service
+                if self._database_service:
+                    await self._save_to_history(
+                        url=self._model.url,
+                        title=result.title,
+                        download_type=download_type,
+                        format=format or ('mp3' if download_type == DownloadType.AUDIO else 'mp4'),
+                        file_path=result.file_path,
+                        file_size=result.file_size,
+                        duration=result.duration
+                    )
             else:
                 self._update_status(
                     DownloadStatus.ERROR,
@@ -83,6 +101,46 @@ class DownloadController:
                 DownloadStatus.ERROR,
                 f'Error inesperado: {str(e)}'
             )
+    
+    async def _save_to_history(
+        self,
+        url: str,
+        title: Optional[str],
+        download_type: DownloadType,
+        format: str,
+        file_path: Optional[str],
+        file_size: Optional[int],
+        duration: Optional[int]
+    ):
+        """Guarda la descarga en el historial"""
+        if not self._database_service:
+            return
+        
+        try:
+            # Conectar si no está conectado
+            if not await self._database_service.is_connected():
+                await self._database_service.connect()
+            
+            # Insertar en download_history
+            query = """
+                INSERT INTO download_history 
+                (url, title, download_type, format, file_path, file_size, duration)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """
+            params = (
+                url,
+                title or "Sin título",
+                download_type.value,
+                format,
+                file_path or "",
+                file_size or 0,
+                duration or 0
+            )
+            
+            await self._database_service.execute_update(query, params)
+        except Exception as e:
+            # No fallar la descarga si falla el guardado del historial
+            print(f"Error guardando en historial: {e}")
     
     def reset(self):
         """Resetea el modelo"""

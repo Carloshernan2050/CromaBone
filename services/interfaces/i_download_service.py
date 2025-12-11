@@ -9,6 +9,9 @@ class DownloadResult:
     success: bool
     message: str
     file_path: Optional[str] = None
+    title: Optional[str] = None
+    duration: Optional[int] = None
+    file_size: Optional[int] = None
 
 
 class IDownloadService(ABC):

@@ -111,20 +111,35 @@ class DownloadService(IDownloadService):
     def _process_successful_download(
         self,
         stdout: Optional[bytes],
-        output_path: str
+        output_path: str,
+        title: Optional[str] = None,
+        duration: Optional[int] = None
     ) -> DownloadResult:
         """Procesa una descarga exitosa"""
+        import os
+        
         stdout_output = stdout.decode('utf-8', errors='ignore') if stdout else ''
         downloaded_file = self._extract_downloaded_filename(stdout_output, output_path)
         
+        # Obtener tamaño del archivo si existe
+        file_size = None
+        if downloaded_file and os.path.exists(downloaded_file):
+            try:
+                file_size = os.path.getsize(downloaded_file)
+            except Exception:
+                pass
+        
         success_message = 'Descarga completada exitosamente'
         if downloaded_file:
-            success_message = f'Descarga completada: {downloaded_file}'
+            success_message = f'Descarga completada: {os.path.basename(downloaded_file)}'
         
         return DownloadResult(
             success=True,
             message=success_message,
-            file_path=downloaded_file if downloaded_file else output_path
+            file_path=downloaded_file if downloaded_file else output_path,
+            title=title,
+            duration=duration,
+            file_size=file_size
         )
     
     async def _execute_download(
@@ -139,6 +154,9 @@ class DownloadService(IDownloadService):
             is_audio = download_type == DownloadType.AUDIO
             format_option = AppConstants.AUDIO_FORMAT_OPTION if is_audio \
                 else AppConstants.VIDEO_FORMAT_OPTION
+            
+            # Primero obtener información del video (title, duration)
+            video_info = await self._get_video_info(url)
             
             arguments = self._build_yt_dlp_arguments(
                 url=url,
@@ -162,7 +180,12 @@ class DownloadService(IDownloadService):
             if process.returncode and process.returncode != 0:
                 return self._handle_download_error(stderr, process.returncode)
             
-            return self._process_successful_download(stdout, output_path)
+            return self._process_successful_download(
+                stdout, 
+                output_path,
+                title=video_info.get('title') if video_info else None,
+                duration=video_info.get('duration') if video_info else None
+            )
         except FileNotFoundError as e:
             return DownloadResult(
                 success=False,
@@ -173,6 +196,35 @@ class DownloadService(IDownloadService):
                 success=False,
                 message=f'Error ejecutando yt-dlp: {str(e)}'
             )
+    
+    async def _get_video_info(self, url: str) -> Optional[dict]:
+        """Obtiene información del video sin descargarlo"""
+        try:
+            import sys
+            import json
+            
+            # Ejecutar yt-dlp con --dump-json para obtener información
+            process = await asyncio.create_subprocess_exec(
+                sys.executable, '-m', 'yt_dlp',
+                '--dump-json',
+                '--no-warnings',
+                url,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            
+            stdout, stderr = await process.communicate()
+            
+            if process.returncode == 0 and stdout:
+                info = json.loads(stdout.decode('utf-8', errors='ignore'))
+                return {
+                    'title': info.get('title'),
+                    'duration': info.get('duration')
+                }
+        except Exception:
+            # Si falla, continuar sin la información
+            pass
+        return None
     
     def _build_yt_dlp_arguments(
         self,
