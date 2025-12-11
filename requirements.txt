@@ -1,5 +1,7 @@
-customtkinter>=5.2.0
+# Flet - Framework GUI moderno y simple, compatible con Python 3.14
+flet>=0.24.0
 yt-dlp>=2024.1.0
 plyer>=2.1.0
 Pillow>=10.0.0
+mysql-connector-python>=8.0.33
 

@@ -75,13 +75,9 @@ class SplashScreen(ctk.CTk):
     def load_logo(self):
         """Carga la imagen del logo"""
         try:
-            logo_path = os.path.normpath(
+            logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo-transparente.png')
             )
-            if not os.path.exists(logo_path):
-                logo_path = os.path.normpath(
-                    os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo.PNG')
-                )
             
             if os.path.exists(logo_path):
                 img = Image.open(logo_path)

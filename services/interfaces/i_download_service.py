@@ -17,7 +17,7 @@ class IDownloadService(ABC):
         self,
         url: str,
         download_type: DownloadType,
-        format: str = None
+        format: Optional[str] = None
     ) -> DownloadResult:
         pass
 

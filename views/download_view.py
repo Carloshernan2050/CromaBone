@@ -71,25 +71,14 @@ class DownloadView(ctk.CTk):
             logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            print(f"[DEBUG] Icono - Ruta del logo: {logo_path}")
-            print(f"[DEBUG] Icono - Archivo existe: {os.path.exists(logo_path)}")
-            
             if os.path.exists(logo_path):
-                # Verificar hash del archivo
-                import hashlib
-                with open(logo_path, 'rb') as f:
-                    file_content = f.read()
-                    file_hash = hashlib.md5(file_content).hexdigest()
-                print(f"[DEBUG] Icono - Hash MD5 del archivo: {file_hash}")
-                print(f"[DEBUG] Icono - Tamaño del archivo: {os.path.getsize(logo_path)} bytes")
-                
                 # Usar iconphoto para establecer el icono (compatible con PNG en Windows)
                 # Forzar recarga del archivo sin caché
                 with open(logo_path, 'rb') as f:
                     img = Image.open(f)
                     img.load()  # Forzar carga completa
                 
-                # Forzar recarga más agresiva
+                # Forzar recarga más agresiva para evitar caché
                 if hasattr(img, 'close'):
                     img.close()
                 del img
@@ -129,24 +118,13 @@ class DownloadView(ctk.CTk):
             logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            print(f"[DEBUG] Splash - Ruta del logo: {logo_path}")
-            print(f"[DEBUG] Splash - Archivo existe: {os.path.exists(logo_path)}")
-            
             if os.path.exists(logo_path):
-                # Verificar hash del archivo
-                import hashlib
-                with open(logo_path, 'rb') as f:
-                    file_content = f.read()
-                    file_hash = hashlib.md5(file_content).hexdigest()
-                print(f"[DEBUG] Splash - Hash MD5 del archivo: {file_hash}")
-                print(f"[DEBUG] Splash - Tamaño del archivo: {os.path.getsize(logo_path)} bytes")
-                
                 # Forzar recarga del archivo sin caché
                 with open(logo_path, 'rb') as f:
                     img = Image.open(f)
                     img.load()  # Forzar carga completa
                 
-                # Forzar recarga más agresiva
+                # Forzar recarga más agresiva para evitar caché
                 if hasattr(img, 'close'):
                     img.close()
                 del img
@@ -157,8 +135,6 @@ class DownloadView(ctk.CTk):
                 with open(logo_path, 'rb') as f:
                     img = Image.open(f)
                     img.load()  # Forzar carga completa
-                
-                print(f"[DEBUG] Splash - Logo cargado exitosamente: {self.LOGO_FILENAME}")
                 # Guardar imagen original para animación de opacidad
                 self.splash_logo_image = img.copy()
                 img = img.resize((300, 300), Image.Resampling.LANCZOS)
@@ -489,10 +465,8 @@ class DownloadView(ctk.CTk):
             logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            print(f"[DEBUG] Progress - Ruta del logo: {logo_path}")
             
             if not os.path.exists(logo_path):
-                print("[DEBUG] Progress - Logo no encontrado")
                 return
             
             # Cargar y redimensionar imagen - forzar recarga sin caché
@@ -565,24 +539,13 @@ class DownloadView(ctk.CTk):
             logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            print(f"[DEBUG] Title Logo - Ruta del logo: {logo_path}")
-            print(f"[DEBUG] Title Logo - Archivo existe: {os.path.exists(logo_path)}")
-            
             if os.path.exists(logo_path):
-                # Verificar hash del archivo para confirmar que es el correcto
-                import hashlib
-                with open(logo_path, 'rb') as f:
-                    file_content = f.read()
-                    file_hash = hashlib.md5(file_content).hexdigest()
-                print(f"[DEBUG] Title Logo - Hash MD5 del archivo: {file_hash}")
-                print(f"[DEBUG] Title Logo - Tamaño del archivo: {os.path.getsize(logo_path)} bytes")
-                
                 # Cargar imagen con PIL - forzar recarga sin caché
                 with open(logo_path, 'rb') as f:
                     img = Image.open(f)
                     img.load()  # Forzar carga completa
                 
-                # Forzar recarga más agresiva: cerrar y reabrir
+                # Forzar recarga más agresiva para evitar caché
                 if hasattr(img, 'close'):
                     img.close()
                 del img
@@ -593,10 +556,6 @@ class DownloadView(ctk.CTk):
                 with open(logo_path, 'rb') as f:
                     img = Image.open(f)
                     img.load()  # Forzar carga completa
-                
-                print(f"[DEBUG] Title Logo - Logo cargado exitosamente: {self.LOGO_FILENAME}")
-                print(f"[DEBUG] Title Logo - Tamaño imagen: {img.size}, Modo: {img.mode}")
-                print(f"[DEBUG] Title Logo - Ruta completa: {logo_path}")
                 img = img.resize((50, 50), Image.Resampling.LANCZOS)
                 
                 # Crear CTkImage (más robusto que PhotoImage)

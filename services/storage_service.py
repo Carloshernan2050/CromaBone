@@ -14,19 +14,8 @@ class StorageService(IStorageService):
             
             if system == 'Android':
                 download_path = AppConstants.ANDROID_DOWNLOAD_PATH
-            elif system == 'Linux':
-                download_path = os.path.join(
-                    os.path.expanduser('~'), 'Downloads'
-                )
-            elif system == 'Windows':
-                download_path = os.path.join(
-                    os.path.expanduser('~'), 'Downloads'
-                )
-            elif system == 'Darwin':  # macOS
-                download_path = os.path.join(
-                    os.path.expanduser('~'), 'Downloads'
-                )
             else:
+                # Para Linux, Windows, macOS y otros, usar Downloads del usuario
                 download_path = os.path.join(
                     os.path.expanduser('~'), 'Downloads'
                 )
