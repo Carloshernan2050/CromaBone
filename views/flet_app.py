@@ -33,6 +33,11 @@ class CromaBoneApp:
         self.max_sidebar_width = 400  # Ancho máximo
         self.current_page_index = 0  # 0 = download, 1 = history
         self.is_resizing = False  # Estado de redimensionamiento
+        
+        # Instancias persistentes de las páginas para mantener el estado
+        self.download_page_instance: Optional[DownloadPage] = None
+        self.history_page_instance: Optional[HistoryPage] = None
+        self.content_container: Optional[ft.Container] = None
     
     def main(self, page: ft.Page):
         """Función principal de Flet (requerida por flet.app)"""
@@ -158,7 +163,7 @@ class CromaBoneApp:
             self.sidebar_toggle_btn.icon = ft.Icons.CHEVRON_LEFT if self.sidebar_visible else ft.Icons.CHEVRON_RIGHT
             self.sidebar_toggle_btn.tooltip = "Ocultar sidebar" if self.sidebar_visible else "Mostrar sidebar"
         
-        # Crear página actual
+        # Obtener o crear página actual (reutilizar instancias)
         current_page = self.get_current_page()
         
         # Guardar referencia al wrapper para poder actualizarlo
@@ -233,24 +238,33 @@ class CromaBoneApp:
         # Divider condicional (splitter solo si sidebar está visible)
         divider = splitter_handle if self.sidebar_visible else ft.Container(width=0)
         
-        # Contenedor del contenido principal
-        content_container = ft.Container(
-            content=current_page,
-            expand=True,
-            # No establecer width máximo, dejar que expand=True funcione
-        )
+        # Contenedor del contenido principal (reutilizar si existe)
+        if not self.content_container:
+            self.content_container = ft.Container(
+                content=current_page,
+                expand=True,
+            )
+        else:
+            # Solo actualizar el contenido si cambió la página
+            self.content_container.content = current_page
         
         main_layout = ft.Row(
             [
                 sidebar_wrapper,
                 divider,
-                content_container,
+                self.content_container,
             ],
             expand=True,
             spacing=0,  # Sin espaciado entre elementos
         )
         
-        self.page.add(main_layout)
+        # Solo agregar al page si no está ya agregado
+        if len(self.page.controls) == 0:
+            self.page.add(main_layout)
+        else:
+            # Si ya existe, actualizar solo el contenido
+            self.page.controls[0] = main_layout
+        
         self.page.update()
     
     def toggle_sidebar(self, e):
@@ -265,27 +279,36 @@ class CromaBoneApp:
         self.show_main_layout()
     
     def get_current_page(self):
-        """Obtiene la página actual según el índice"""
+        """Obtiene la página actual según el índice (reutiliza instancias para mantener estado)"""
         if self.current_page_index == 0:
-            # Página de descarga
-            download = DownloadPage(
-                controller=self.download_controller,
-                page=self.page,
-                config_service=self.config_service  # Pasar servicio de configuración
-            )
-            return download.build()
+            # Página de descarga - reutilizar instancia si existe
+            if not self.download_page_instance:
+                self.download_page_instance = DownloadPage(
+                    controller=self.download_controller,
+                    page=self.page,
+                    config_service=self.config_service
+                )
+            return self.download_page_instance.build()
         else:
-            # Página de historial
-            history = HistoryPage(
-                page=self.page,
-                database_service=self.database_service
-            )
-            return history.build()
+            # Página de historial - reutilizar instancia si existe
+            if not self.history_page_instance:
+                self.history_page_instance = HistoryPage(
+                    page=self.page,
+                    database_service=self.database_service
+                )
+            return self.history_page_instance.build()
     
     def on_sidebar_change(self, e):
         """Callback cuando cambia la selección en la sidebar"""
         self.current_page_index = e.control.selected_index
-        self.show_main_layout()  # Recargar con nueva página
+        # Actualizar solo el contenido sin recrear todo el layout
+        if self.content_container:
+            current_page = self.get_current_page()
+            self.content_container.content = current_page
+            self.content_container.update()
+        else:
+            # Si no existe el contenedor, recargar todo
+            self.show_main_layout()
     
     def navigate_to_page(self, index: int):
         """Navega a una página específica"""

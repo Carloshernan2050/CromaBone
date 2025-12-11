@@ -80,27 +80,37 @@ async def create_tables_if_not_exist(database_service: DatabaseService):
 
 
 def main():
-    # Inyección de dependencias (DIP) - Principio de Inversión de Dependencias
-    permission_service = PermissionService()
-    storage_service = StorageService()
-    
-    # Inicializar base de datos
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    database_service = loop.run_until_complete(initialize_database())
-    
-    download_service = DownloadService(
-        permission_service=permission_service,
-        storage_service=storage_service
-    )
-    download_controller = DownloadController(
-        download_service=download_service
-    )
-    
-    # Crear y ejecutar la aplicación de Flet
-    # La app mostrará primero el splash y luego la interfaz automáticamente
-    app = CromaBoneApp(download_controller=download_controller)
-    app.run()
+    try:
+        # Inyección de dependencias (DIP) - Principio de Inversión de Dependencias
+        permission_service = PermissionService()
+        storage_service = StorageService()
+        
+        # Inicializar base de datos
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        database_service = loop.run_until_complete(initialize_database())
+        
+        download_service = DownloadService(
+            permission_service=permission_service,
+            storage_service=storage_service
+        )
+        download_controller = DownloadController(
+            download_service=download_service,
+            database_service=database_service
+        )
+        
+        # Crear y ejecutar la aplicación de Flet
+        # La app mostrará primero el splash y luego la interfaz automáticamente
+        app = CromaBoneApp(
+            download_controller=download_controller,
+            database_service=database_service  # Pasar database_service para historial
+        )
+        app.run()
+    except Exception as e:
+        print(f"Error fatal en la aplicación: {e}")
+        import traceback
+        traceback.print_exc()
+        input("Presiona Enter para salir...")
 
 
 if __name__ == '__main__':
