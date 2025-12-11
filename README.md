@@ -1,19 +1,19 @@
 # CromaBone
 
-Aplicación multiplataforma para descargar música y video desde URLs, desarrollada en Python con CustomTkinter, siguiendo arquitectura MVC y principios SOLID.
+Aplicación multiplataforma para descargar música y video desde URLs, desarrollada en Python con Flet, siguiendo arquitectura MVC y principios SOLID.
 
 ## Características
 
 - ✅ Descarga de audio en formato MP3
 - ✅ Descarga de video en formato MP4
-- ✅ Interfaz moderna con CustomTkinter (diseño moderno y elegante)
+- ✅ Interfaz moderna con Flet (diseño moderno y elegante, navegación entre pantallas)
 - ✅ Arquitectura MVC
 - ✅ Principios SOLID aplicados
 - ✅ Multiplataforma (Windows, Linux, macOS)
 
 ## Requisitos
 
-- Python 3.8 o superior (probado con Python 3.14)
+- Python 3.8 o superior (compatible con Python 3.14)
 - yt-dlp (se instala automáticamente con las dependencias)
 
 ## Instalación
@@ -25,8 +25,10 @@ Aplicación multiplataforma para descargar música y video desde URLs, desarroll
 pip install -r requirements.txt
 ```
 
+**Nota**: Flet es fácil de instalar y no requiere compilación, compatible con todas las versiones de Python.
+
 Las dependencias incluyen:
-- CustomTkinter (interfaz gráfica moderna)
+- Flet (interfaz gráfica moderna con navegación entre páginas)
 - yt-dlp (descarga de contenido)
 - plyer (acceso a funciones del sistema)
 
@@ -51,6 +53,9 @@ cromabone/
 ├── requirements.txt        # Dependencias
 ├── models/                 # Modelos de datos
 ├── views/                  # Vistas (UI)
+│   ├── flet_app.py        # App principal de Flet con navegación
+│   ├── pages/             # Páginas (Pages) de Flet
+│   └── interfaces/        # Interfaces para vistas (SOLID)
 ├── controllers/            # Controladores
 ├── services/               # Servicios y lógica de negocio
 │   └── interfaces/         # Interfaces (SOLID)
@@ -71,7 +76,7 @@ cromabone/
 
 - Los archivos se guardan en la carpeta de Descargas del sistema
 - yt-dlp se instala automáticamente como dependencia
-- Compatible con Python 3.14 y versiones anteriores
+- Flet es fácil de instalar y compatible con Python 3.8+
 
 ## Licencia
 

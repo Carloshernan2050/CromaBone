@@ -1,5 +1,5 @@
 import os
-import customtkinter as ctk
+import customtkinter as ctk  # type: ignore[reportMissingImports]
 from PIL import Image
 
 
@@ -22,7 +22,7 @@ class SimpleSplash(ctk.CTk):
         ctk.set_appearance_mode("light")
         try:
             bg_color = ctk.ThemeManager.theme["CTkFrame"]["fg_color"][0]
-        except:
+        except (KeyError, AttributeError, TypeError):
             bg_color = "#ffffff"
         
         self.configure(fg_color=bg_color)
@@ -50,13 +50,9 @@ class SimpleSplash(ctk.CTk):
         """Carga y muestra el logo"""
         try:
             # Buscar el logo
-            logo_path = os.path.normpath(
+            logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo-transparente.png')
             )
-            if not os.path.exists(logo_path):
-                logo_path = os.path.normpath(
-                    os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo.PNG')
-                )
             
             if os.path.exists(logo_path):
                 # Cargar imagen con PIL
@@ -82,7 +78,7 @@ class SimpleSplash(ctk.CTk):
                     font=ctk.CTkFont(size=48, weight="bold")
                 )
                 text_label.pack(expand=True)
-        except Exception as e:
+        except Exception:
             # Si hay error, mostrar texto
             text_label = ctk.CTkLabel(
                 parent_frame,
@@ -97,7 +93,7 @@ class SimpleSplash(ctk.CTk):
             if self.on_complete:
                 self.on_complete()
             self.destroy()
-        except:
+        except Exception:
             self.destroy()
     
     def run(self):

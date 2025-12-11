@@ -1,5 +1,6 @@
 import os
-import customtkinter as ctk
+import tkinter
+import customtkinter as ctk  # type: ignore[reportMissingImports]
 from tkinter import Canvas
 from PIL import Image, ImageTk
 
@@ -23,7 +24,7 @@ class SplashScreen(ctk.CTk):
         ctk.set_appearance_mode("light")
         try:
             bg_color = ctk.ThemeManager.theme["CTkFrame"]["fg_color"][0]
-        except:
+        except (KeyError, AttributeError, TypeError):
             bg_color = "#ffffff"
         
         self.configure(fg_color=bg_color)
@@ -74,13 +75,9 @@ class SplashScreen(ctk.CTk):
     def load_logo(self):
         """Carga la imagen del logo"""
         try:
-            logo_path = os.path.normpath(
+            logo_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo-transparente.png')
             )
-            if not os.path.exists(logo_path):
-                logo_path = os.path.normpath(
-                    os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo.PNG')
-                )
             
             if os.path.exists(logo_path):
                 img = Image.open(logo_path)
@@ -97,14 +94,14 @@ class SplashScreen(ctk.CTk):
                 
                 # Dibujar logo centrado y mantener referencias
                 image_id = self.canvas.create_image(200, 200, image=self.logo_photo, anchor='center')
-                self.canvas.image_ref = self.logo_photo
-                self.canvas.image_id = image_id
-                self.canvas.photo = self.logo_photo
-                self.canvas.img = self.logo_photo
+                setattr(self.canvas, 'image_ref', self.logo_photo)
+                setattr(self.canvas, 'image_id', image_id)
+                setattr(self.canvas, 'photo', self.logo_photo)
+                setattr(self.canvas, 'img', self.logo_photo)
                 # Referencias adicionales
                 self.img_ref = self.logo_photo
                 self._img_ref = self.logo_photo
-        except Exception as e:
+        except Exception:
             # Silenciar error, no es crítico
             pass
     
@@ -135,22 +132,8 @@ class SplashScreen(ctk.CTk):
         # Iniciar animación
         self.animate_to_corner()
     
-    def animate_to_corner(self):
-        """Anima el logo hacia la esquina"""
-        # Verificar si la ventana fue destruida
-        if self.is_destroyed:
-            return
-        
-        try:
-            current_width = self.winfo_width()
-            current_height = self.winfo_height()
-            current_x = self.winfo_x()
-            current_y = self.winfo_y()
-        except:
-            self.is_destroyed = True
-            return
-        
-        # Calcular posiciones y tamaños intermedios
+    def _calculate_animation_values(self) -> "tuple[int, int, int, int]":
+        """Calcula los valores de tamaño y posición para la animación"""
         steps = 30  # Número de pasos de animación
         step = self.animation_step / steps
         
@@ -169,83 +152,122 @@ class SplashScreen(ctk.CTk):
         new_x = int(start_x + (self.target_x - start_x) * ease_step)
         new_y = int(start_y + (self.target_y - start_y) * ease_step)
         
-        # Actualizar ventana
-        self.geometry(f"{new_width}x{new_height}+{new_x}+{new_y}")
-        
-        # Actualizar logo en el canvas
-        if self.logo_image and new_width > 0 and new_height > 0:
-            try:
-                # Solo actualizar la imagen en momentos clave (inicio, algunos puntos intermedios, final)
-                # Esto reduce drásticamente el número de PhotoImage creadas
-                key_frames = [1, 5, 10, 15, 20, 25, 29, 30]
-                needs_update = (self.animation_step in key_frames or 
-                               not hasattr(self.canvas, 'image_id') or
-                               self.animation_step == 0)
-                
-                if needs_update:
-                    # Limpiar canvas
-                    self.canvas.delete("all")
-                    
-                    # Redimensionar imagen
-                    resized_img = self.logo_image.resize((new_width, new_height), Image.Resampling.LANCZOS)
-                    new_photo = ImageTk.PhotoImage(resized_img)
-                    
-                    # Actualizar tamaño recordado
-                    self.last_image_size = (new_width, new_height)
-                    
-                    # Mantener referencias en múltiples lugares (crítico para evitar garbage collection)
-                    if not hasattr(self, 'photo_references'):
-                        self.photo_references = []
-                    self.photo_references.clear()
-                    self.photo_references.append(new_photo)
-                    self.current_photo = new_photo
-                    self.logo_photo = new_photo
-                    
-                    # Guardar referencia en el canvas (múltiples atributos)
-                    self.canvas.current_image = new_photo
-                    self.canvas.image_ref = new_photo
-                    self.canvas.photo = new_photo
-                    self.canvas.img = new_photo
-                    
-                    # Crear imagen en el canvas
-                    image_id = self.canvas.create_image(new_width // 2, new_height // 2, image=new_photo, anchor='center')
-                    self.canvas.image_id = image_id
-                    
-                    # Referencias adicionales en la instancia (múltiples para asegurar)
-                    self.img_ref = new_photo
-                    self._photo_ref = new_photo
-                    self._img = new_photo
-                    self._current_img = new_photo
-                else:
-                    # Solo actualizar posición de la imagen existente si ya existe
-                    if hasattr(self.canvas, 'image_id') and self.canvas.image_id:
-                        try:
-                            self.canvas.coords(self.canvas.image_id, new_width // 2, new_height // 2)
-                        except:
-                            pass
-            except Exception as e:
-                # Silenciar errores durante la animación para no saturar la consola
-                pass
-        
-        self.animation_step += 1
-        
-        if self.is_destroyed:
+        return new_width, new_height, new_x, new_y
+    
+    def _update_canvas_image(self, new_width: int, new_height: int):
+        """Actualiza la imagen en el canvas"""
+        if not (self.logo_image and new_width > 0 and new_height > 0):
             return
         
+        try:
+            # Solo actualizar la imagen en momentos clave (inicio, algunos puntos intermedios, final)
+            key_frames = [1, 5, 10, 15, 20, 25, 29, 30]
+            needs_update = (self.animation_step in key_frames or 
+                           not hasattr(self.canvas, 'image_id') or
+                           self.animation_step == 0)
+            
+            if needs_update:
+                self._create_new_canvas_image(new_width, new_height)
+            else:
+                self._update_existing_image_position(new_width, new_height)
+        except Exception:
+            # Silenciar errores durante la animación para no saturar la consola
+            pass
+    
+    def _create_new_canvas_image(self, new_width: int, new_height: int):
+        """Crea una nueva imagen en el canvas"""
+        if self.logo_image is None:
+            return
+        
+        # Limpiar canvas
+        self.canvas.delete("all")
+        
+        # Redimensionar imagen
+        resized_img = self.logo_image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+        new_photo = ImageTk.PhotoImage(resized_img)
+        
+        # Actualizar tamaño recordado
+        self.last_image_size = (new_width, new_height)
+        
+        # Mantener referencias en múltiples lugares (crítico para evitar garbage collection)
+        if not hasattr(self, 'photo_references'):
+            self.photo_references = []
+        self.photo_references.clear()
+        self.photo_references.append(new_photo)
+        self.current_photo = new_photo
+        self.logo_photo = new_photo
+        
+        # Guardar referencia en el canvas (múltiples atributos)
+        setattr(self.canvas, 'current_image', new_photo)
+        setattr(self.canvas, 'image_ref', new_photo)
+        setattr(self.canvas, 'photo', new_photo)
+        setattr(self.canvas, 'img', new_photo)
+        
+        # Crear imagen en el canvas
+        image_id = self.canvas.create_image(new_width // 2, new_height // 2, image=new_photo, anchor='center')
+        setattr(self.canvas, 'image_id', image_id)
+        
+        # Referencias adicionales en la instancia (múltiples para asegurar)
+        self.img_ref = new_photo
+        self._photo_ref = new_photo
+        self._img = new_photo
+        self._current_img = new_photo
+    
+    def _update_existing_image_position(self, new_width: int, new_height: int):
+        """Actualiza la posición de la imagen existente en el canvas"""
+        image_id = getattr(self.canvas, 'image_id', None)
+        if image_id:
+            try:
+                self.canvas.coords(image_id, new_width // 2, new_height // 2)
+            except (AttributeError, RuntimeError, tkinter.TclError):
+                pass
+    
+    def _schedule_next_animation_step(self):
+        """Programa el siguiente paso de la animación"""
+        steps = 30
         if self.animation_step <= steps:
             # Continuar animación
             try:
                 if self.winfo_exists():
                     self.animation_id = self.after(20, self.animate_to_corner)  # ~50 FPS
-            except:
+            except (AttributeError, RuntimeError, tkinter.TclError):
                 self.is_destroyed = True
         else:
             # Animación completada
             try:
                 if self.winfo_exists():
                     self.animation_id = self.after(300, self.complete_animation)
-            except:
+            except (AttributeError, RuntimeError, tkinter.TclError):
                 self.is_destroyed = True
+    
+    def animate_to_corner(self):
+        """Anima el logo hacia la esquina"""
+        # Verificar si la ventana fue destruida
+        if self.is_destroyed:
+            return
+        
+        try:
+            # Verificar que la ventana existe antes de continuar
+            _ = self.winfo_width()
+        except (AttributeError, RuntimeError, tkinter.TclError):
+            self.is_destroyed = True
+            return
+        
+        # Calcular valores de animación
+        new_width, new_height, new_x, new_y = self._calculate_animation_values()
+        
+        # Actualizar ventana
+        self.geometry(f"{new_width}x{new_height}+{new_x}+{new_y}")
+        
+        # Actualizar logo en el canvas
+        self._update_canvas_image(new_width, new_height)
+        
+        self.animation_step += 1
+        
+        if self.is_destroyed:
+            return
+        
+        self._schedule_next_animation_step()
     
     def complete_animation(self):
         """Completa la animación y llama al callback"""
@@ -275,9 +297,9 @@ class SplashScreen(ctk.CTk):
                             self.main_window.set_title_logo(self.logo_image)
                             self.main_window.lift()
                             self.main_window.focus_force()
-                    except:
+                    except (AttributeError, RuntimeError, tkinter.TclError):
                         pass  # Ventana ya fue destruida
-        except Exception as e:
+        except Exception:
             # Silenciar error, no es crítico
             pass
     
@@ -289,12 +311,12 @@ class SplashScreen(ctk.CTk):
             if hasattr(self, 'animation_id') and self.animation_id:
                 try:
                     self.after_cancel(self.animation_id)
-                except:
+                except (AttributeError, RuntimeError, tkinter.TclError):
                     pass
             # Destruir la ventana
             if hasattr(self, 'winfo_exists') and self.winfo_exists():
                 self.destroy()
-        except:
+        except (AttributeError, RuntimeError, tkinter.TclError):
             pass
     
     def run(self):

@@ -2,7 +2,7 @@ import asyncio
 import threading
 import os
 from typing import Optional
-import customtkinter as ctk
+import customtkinter as ctk  # type: ignore[reportMissingImports]
 from tkinter import messagebox, Canvas
 from PIL import Image, ImageTk
 from controllers.download_controller import DownloadController
@@ -11,6 +11,8 @@ from models.download_model import DownloadModel
 
 class DownloadView(ctk.CTk):
     """Vista principal usando CustomTkinter"""
+    
+    LOGO_FILENAME = 'logo-transparente.png'
     
     def __init__(self, controller: DownloadController):
         super().__init__()
@@ -22,6 +24,9 @@ class DownloadView(ctk.CTk):
         self.geometry("600x500")
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
+        
+        # Establecer icono de la ventana
+        self.set_window_icon()
         
         # Variables
         self.url_var = ctk.StringVar()
@@ -59,6 +64,49 @@ class DownloadView(ctk.CTk):
         # Ocultar completamente la interfaz hasta que termine el fade del splash
         self.main_interface_frame.pack_forget()
     
+    def set_window_icon(self):
+        """Establece el icono de la ventana usando logo-transparente.png"""
+        try:
+            # Cargar el logo como icono de la ventana
+            logo_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
+            )
+            if os.path.exists(logo_path):
+                # Usar iconphoto para establecer el icono (compatible con PNG en Windows)
+                # Forzar recarga del archivo sin caché
+                with open(logo_path, 'rb') as f:
+                    img = Image.open(f)
+                    img.load()  # Forzar carga completa
+                
+                # Forzar recarga más agresiva para evitar caché
+                if hasattr(img, 'close'):
+                    img.close()
+                del img
+                import gc
+                gc.collect()
+                
+                # Volver a cargar desde cero
+                with open(logo_path, 'rb') as f:
+                    img = Image.open(f)
+                    img.load()  # Forzar carga completa
+                
+                # Redimensionar a tamaño de icono típico (64x64 o 32x32)
+                # Intentar múltiples tamaños para mejor compatibilidad
+                for size in [64, 32, 48]:
+                    try:
+                        resized_img = img.resize((size, size), Image.Resampling.LANCZOS)
+                        photo = ImageTk.PhotoImage(resized_img)
+                        self.iconphoto(False, photo)
+                        # Guardar referencia para evitar garbage collection
+                        self.icon_image = photo
+                        break
+                    except Exception:
+                        continue
+            else:
+                print(f"Logo no encontrado en: {logo_path}")
+        except Exception as e:
+            print(f"Error estableciendo icono de ventana: {e}")
+    
     def build_splash_ui(self):
         """Construye la UI del splash (solo logo)"""
         # Frame centrado para el logo
@@ -67,16 +115,26 @@ class DownloadView(ctk.CTk):
         
         # Cargar y mostrar logo grande
         try:
-            logo_path = os.path.normpath(
-                os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo-transparente.png')
+            logo_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            if not os.path.exists(logo_path):
-                logo_path = os.path.normpath(
-                    os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo.PNG')
-                )
-            
             if os.path.exists(logo_path):
-                img = Image.open(logo_path)
+                # Forzar recarga del archivo sin caché
+                with open(logo_path, 'rb') as f:
+                    img = Image.open(f)
+                    img.load()  # Forzar carga completa
+                
+                # Forzar recarga más agresiva para evitar caché
+                if hasattr(img, 'close'):
+                    img.close()
+                del img
+                import gc
+                gc.collect()
+                
+                # Volver a cargar desde cero
+                with open(logo_path, 'rb') as f:
+                    img = Image.open(f)
+                    img.load()  # Forzar carga completa
                 # Guardar imagen original para animación de opacidad
                 self.splash_logo_image = img.copy()
                 img = img.resize((300, 300), Image.Resampling.LANCZOS)
@@ -248,7 +306,7 @@ class DownloadView(ctk.CTk):
         # Obtener color de fondo del tema
         try:
             bg_color = ctk.ThemeManager.theme["CTkFrame"]["fg_color"][1] if ctk.get_appearance_mode() == "dark" else ctk.ThemeManager.theme["CTkFrame"]["fg_color"][0]
-        except:
+        except (KeyError, AttributeError, TypeError):
             bg_color = "#ffffff"
         
         self.logo_canvas = Canvas(
@@ -314,9 +372,8 @@ class DownloadView(ctk.CTk):
         # Actualizar UI en el hilo principal
         self.after(0, lambda: self.update_ui(model))
     
-    def update_ui(self, model: DownloadModel):
-        """Actualiza la UI según el modelo"""
-        # Actualizar estado
+    def _update_status_message(self, model: DownloadModel):
+        """Actualiza el mensaje de estado y su color"""
         if model.message:
             self.status_var.set(model.message)
             
@@ -327,31 +384,47 @@ class DownloadView(ctk.CTk):
                 self.status_label.configure(text_color="green")
             else:
                 self.status_label.configure(text_color="gray")
+    
+    def _handle_downloading_state(self, model: DownloadModel):
+        """Maneja el estado de descarga en progreso"""
+        if not self.logo_progress_frame.winfo_viewable():
+            self.logo_progress_frame.pack(pady=(15, 10), before=self.status_label)
+            self.start_logo_animation()
+        # Actualizar progreso del logo si hay un valor específico
+        if model.progress is not None:
+            self.logo_progress_percentage = model.progress
+            self.update_logo_progress(model.progress)
+    
+    def _handle_completed_state(self, model: DownloadModel):
+        """Maneja el estado de descarga completada"""
+        if self.logo_progress_frame.winfo_viewable():
+            self.stop_logo_animation()
+            self.logo_progress_percentage = 100.0
+            self.update_logo_progress(100.0)
+            # Mantener visible por un momento antes de ocultar
+            self.after(2000, lambda: self.logo_progress_frame.pack_forget() if self.logo_progress_frame.winfo_viewable() else None)
+        message = model.message or "Descarga completada"
+        self.show_success_dialog(message, model.file_path)
+    
+    def _handle_idle_state(self):
+        """Maneja el estado inactivo"""
+        self.stop_logo_animation()
+        if self.logo_progress_frame.winfo_viewable():
+            self.logo_progress_frame.pack_forget()
+        self.logo_progress_percentage = 0.0
+        self.update_logo_progress(0.0)
+    
+    def update_ui(self, model: DownloadModel):
+        """Actualiza la UI según el modelo"""
+        self._update_status_message(model)
         
         # Mostrar/ocultar logo animado (barra de progreso)
         if model.is_downloading:
-            if not self.logo_progress_frame.winfo_viewable():
-                self.logo_progress_frame.pack(pady=(15, 10), before=self.status_label)
-                self.start_logo_animation()
-            # Actualizar progreso del logo si hay un valor específico
-            if model.progress is not None:
-                self.logo_progress_percentage = model.progress
-                self.update_logo_progress(model.progress)
+            self._handle_downloading_state(model)
         elif model.is_completed:
-            # Cuando se complete, llenar el logo al 100%
-            if self.logo_progress_frame.winfo_viewable():
-                self.stop_logo_animation()
-                self.logo_progress_percentage = 100.0
-                self.update_logo_progress(100.0)
-                # Mantener visible por un momento antes de ocultar
-                self.after(2000, lambda: self.logo_progress_frame.pack_forget() if self.logo_progress_frame.winfo_viewable() else None)
-            self.show_success_dialog(model.message, model.file_path)
+            self._handle_completed_state(model)
         else:
-            self.stop_logo_animation()
-            if self.logo_progress_frame.winfo_viewable():
-                self.logo_progress_frame.pack_forget()
-            self.logo_progress_percentage = 0.0
-            self.update_logo_progress(0.0)
+            self._handle_idle_state()
     
     def show_success_dialog(self, message: str, file_path: Optional[str]):
         """Muestra mensaje de éxito"""
@@ -372,7 +445,7 @@ class DownloadView(ctk.CTk):
         try:
             bg_color = ctk.ThemeManager.theme["CTkFrame"]["fg_color"][1] if ctk.get_appearance_mode() == "dark" else ctk.ThemeManager.theme["CTkFrame"]["fg_color"][0]
             self.logo_canvas.config(bg=bg_color)
-        except:
+        except (KeyError, AttributeError, TypeError):
             pass
         
         self.logo_progress_percentage = max(0.0, min(100.0, percentage))
@@ -389,19 +462,17 @@ class DownloadView(ctk.CTk):
         
         try:
             # Cargar la imagen original
-            logo_path = os.path.normpath(
-                os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo-transparente.png')
+            logo_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            if not os.path.exists(logo_path):
-                logo_path = os.path.normpath(
-                    os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo.PNG')
-                )
             
             if not os.path.exists(logo_path):
                 return
             
-            # Cargar y redimensionar imagen
-            img_pil = Image.open(logo_path)
+            # Cargar y redimensionar imagen - forzar recarga sin caché
+            with open(logo_path, 'rb') as f:
+                img_pil = Image.open(f)
+                img_pil.load()  # Forzar carga completa
             img_pil.thumbnail((200, 200), Image.Resampling.LANCZOS)
             
             # Calcular la altura visible basada en el porcentaje
@@ -427,7 +498,7 @@ class DownloadView(ctk.CTk):
                 )
                 
                 # Guardar referencia para evitar garbage collection
-                self.logo_canvas.partial_image = partial_image
+                setattr(self.logo_canvas, 'partial_image', partial_image)
         except Exception as e:
             print(f"Error actualizando logo: {e}")
     
@@ -465,17 +536,26 @@ class DownloadView(ctk.CTk):
         """Carga y muestra el logo con animación fade-in"""
         try:
             # Buscar el logo
-            logo_path = os.path.normpath(
-                os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo-transparente.png')
+            logo_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), '..', 'resources', self.LOGO_FILENAME)
             )
-            if not os.path.exists(logo_path):
-                logo_path = os.path.normpath(
-                    os.path.join(os.path.dirname(__file__), '..', 'resources', 'logo.PNG')
-                )
-            
             if os.path.exists(logo_path):
-                # Cargar imagen con PIL
-                img = Image.open(logo_path)
+                # Cargar imagen con PIL - forzar recarga sin caché
+                with open(logo_path, 'rb') as f:
+                    img = Image.open(f)
+                    img.load()  # Forzar carga completa
+                
+                # Forzar recarga más agresiva para evitar caché
+                if hasattr(img, 'close'):
+                    img.close()
+                del img
+                import gc
+                gc.collect()
+                
+                # Volver a cargar desde cero
+                with open(logo_path, 'rb') as f:
+                    img = Image.open(f)
+                    img.load()  # Forzar carga completa
                 img = img.resize((50, 50), Image.Resampling.LANCZOS)
                 
                 # Crear CTkImage (más robusto que PhotoImage)

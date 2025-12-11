@@ -9,6 +9,9 @@ from utils.constants import AppConstants
 
 
 class DownloadService(IDownloadService):
+    # Constante para el patrón de extensión de archivo
+    EXT_PATTERN = '.%(ext)s'
+    
     def __init__(
         self,
         permission_service: IPermissionService,
@@ -21,7 +24,7 @@ class DownloadService(IDownloadService):
         self,
         url: str,
         download_type: DownloadType,
-        format: str = None
+        format: Optional[str] = None
     ) -> DownloadResult:
         """Descarga el media desde la URL"""
         try:
@@ -58,12 +61,78 @@ class DownloadService(IDownloadService):
                 message=f'Error: {str(e)}'
             )
     
+    def _check_ffmpeg_error(self, error_output: str) -> Optional[DownloadResult]:
+        """Verifica si el error es por falta de ffmpeg"""
+        if 'ffmpeg' in error_output.lower() or 'ffprobe' in error_output.lower():
+            import shutil
+            if shutil.which('ffmpeg') is None:
+                return DownloadResult(
+                    success=False,
+                    message='ffmpeg no está instalado. Para convertir a MP3, instala ffmpeg:\n\n'
+                           'Opción 1 (recomendada): Usa winget:\n'
+                           '  winget install ffmpeg\n\n'
+                           'Opción 2: Descarga desde https://ffmpeg.org/download.html\n\n'
+                           'O descarga el audio en formato M4A (no requiere ffmpeg)'
+                )
+        return None
+    
+    def _extract_error_message(self, error_output: str, returncode: int) -> str:
+        """Extrae el mensaje de error más relevante"""
+        if error_output:
+            error_lines = error_output.split('\n')
+            error_message = next(
+                (line for line in error_lines if 'ERROR' in line or 'error' in line.lower()),
+                error_output[:200]
+            )
+        else:
+            error_message = f'Código de salida: {returncode}'
+        return error_message
+    
+    def _handle_download_error(
+        self,
+        stderr: Optional[bytes],
+        returncode: int
+    ) -> DownloadResult:
+        """Maneja errores durante la descarga"""
+        error_output = stderr.decode('utf-8', errors='ignore') if stderr else ''
+        
+        # Verificar si el error es por falta de ffmpeg
+        ffmpeg_error = self._check_ffmpeg_error(error_output)
+        if ffmpeg_error:
+            return ffmpeg_error
+        
+        # Extraer mensaje de error
+        error_message = self._extract_error_message(error_output, returncode)
+        return DownloadResult(
+            success=False,
+            message=f'Error al descargar: {error_message}'
+        )
+    
+    def _process_successful_download(
+        self,
+        stdout: Optional[bytes],
+        output_path: str
+    ) -> DownloadResult:
+        """Procesa una descarga exitosa"""
+        stdout_output = stdout.decode('utf-8', errors='ignore') if stdout else ''
+        downloaded_file = self._extract_downloaded_filename(stdout_output, output_path)
+        
+        success_message = 'Descarga completada exitosamente'
+        if downloaded_file:
+            success_message = f'Descarga completada: {downloaded_file}'
+        
+        return DownloadResult(
+            success=True,
+            message=success_message,
+            file_path=downloaded_file if downloaded_file else output_path
+        )
+    
     async def _execute_download(
         self,
         url: str,
         download_type: DownloadType,
         output_path: str,
-        format: str = None
+        format: Optional[str] = None
     ) -> DownloadResult:
         """Ejecuta yt-dlp para descargar el media"""
         try:
@@ -90,49 +159,10 @@ class DownloadService(IDownloadService):
             
             stdout, stderr = await process.communicate()
             
-            if process.returncode != 0:
-                error_output = stderr.decode('utf-8', errors='ignore') if stderr else ''
-                stdout_output = stdout.decode('utf-8', errors='ignore') if stdout else ''
-                
-                # Verificar si el error es por falta de ffmpeg
-                if 'ffmpeg' in error_output.lower() or 'ffprobe' in error_output.lower():
-                    import shutil
-                    if shutil.which('ffmpeg') is None:
-                        return DownloadResult(
-                            success=False,
-                            message='ffmpeg no está instalado. Para convertir a MP3, instala ffmpeg:\n\n'
-                                   'Opción 1 (recomendada): Usa winget:\n'
-                                   '  winget install ffmpeg\n\n'
-                                   'Opción 2: Descarga desde https://ffmpeg.org/download.html\n\n'
-                                   'O descarga el audio en formato M4A (no requiere ffmpeg)'
-                        )
-                
-                # Intentar extraer el mensaje de error más relevante
-                if error_output:
-                    # Buscar líneas de error comunes
-                    error_lines = error_output.split('\n')
-                    error_message = next((line for line in error_lines if 'ERROR' in line or 'error' in line.lower()), error_output[:200])
-                else:
-                    error_message = f'Código de salida: {process.returncode}'
-                
-                return DownloadResult(
-                    success=False,
-                    message=f'Error al descargar: {error_message}'
-                )
+            if process.returncode and process.returncode != 0:
+                return self._handle_download_error(stderr, process.returncode)
             
-            # Intentar obtener el nombre del archivo desde la salida
-            stdout_output = stdout.decode('utf-8', errors='ignore') if stdout else ''
-            downloaded_file = self._extract_downloaded_filename(stdout_output, output_path)
-            
-            success_message = 'Descarga completada exitosamente'
-            if downloaded_file:
-                success_message = f'Descarga completada: {downloaded_file}'
-            
-            return DownloadResult(
-                success=True,
-                message=success_message,
-                file_path=downloaded_file if downloaded_file else output_path
-            )
+            return self._process_successful_download(stdout, output_path)
         except FileNotFoundError as e:
             return DownloadResult(
                 success=False,
@@ -150,7 +180,7 @@ class DownloadService(IDownloadService):
         format_option: str,
         output_path: str,
         is_audio: bool,
-        format: str = None
+        format: Optional[str] = None
     ) -> List[str]:
         """Construye los argumentos para yt-dlp"""
         import os
@@ -191,12 +221,12 @@ class DownloadService(IDownloadService):
             elif audio_format in ['mp3', 'wav', 'flac'] and not ffmpeg_available:
                 # Si no hay ffmpeg pero se solicita un formato que lo requiere, usar m4a como fallback
                 arguments[arguments.index('-f') + 1] = 'bestaudio[ext=m4a]/bestaudio/best'
-                output_template_m4a = output_template.replace('.%(ext)s', '.m4a')
+                output_template_m4a = output_template.replace(self.EXT_PATTERN, '.m4a')
                 arguments[arguments.index('-o') + 1] = output_template_m4a
             else:
                 # Formatos que no requieren conversión (m4a, opus)
                 arguments[arguments.index('-f') + 1] = f'bestaudio[ext={audio_format}]/bestaudio/best'
-                output_template_format = output_template.replace('.%(ext)s', f'.{audio_format}')
+                output_template_format = output_template.replace(self.EXT_PATTERN, f'.{audio_format}')
                 arguments[arguments.index('-o') + 1] = output_template_format
         else:
             # Video: usar el formato seleccionado
@@ -204,7 +234,7 @@ class DownloadService(IDownloadService):
             if video_format != 'mp4':
                 # Para formatos específicos, ajustar el selector de formato
                 arguments[arguments.index('-f') + 1] = f'best[ext={video_format}]/best'
-                output_template_format = output_template.replace('.%(ext)s', f'.{video_format}')
+                output_template_format = output_template.replace(self.EXT_PATTERN, f'.{video_format}')
                 arguments[arguments.index('-o') + 1] = output_template_format
         
         return arguments
